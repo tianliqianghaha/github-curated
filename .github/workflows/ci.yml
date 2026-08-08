@@ -1,0 +1,206 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 纯逻辑单测：不依赖任何外部服务，最快给出反馈 ──
+  unit-tests:
+    name: Unit tests (no external services)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+
+      - name: Install dependencies
+        working-directory: api
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        working-directory: api
+        # 不配 LLM_API_KEY，测试会走降级路径 —— 保证 CI 不烧任何 API 额度
+        env:
+          RULES_PATH: ${{ github.workspace }}/config/rules.yaml
+          LLM_API_KEY: ''
+        run: python -m pytest tests/ -m "not integration" -q
+
+  # ── 集成测试：起真实的 PG/Redis/Meilisearch ──
+  integration-tests:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: gh_curated
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      meilisearch:
+        image: getmeili/meilisearch:v1.10
+        env:
+          MEILI_MASTER_KEY: ci_test_meili_key
+          MEILI_NO_ANALYTICS: 'true'
+        ports: ['7700:7700']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+
+      - name: Install dependencies
+        working-directory: api
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run full test suite
+        working-directory: api
+        env:
+          RULES_PATH: ${{ github.workspace }}/config/rules.yaml
+          DATABASE_URL: postgresql://postgres:ci_test_password@localhost:5432/gh_curated
+          REDIS_URL: redis://localhost:6379/0
+          MEILISEARCH_URL: http://localhost:7700
+          MEILI_MASTER_KEY: ci_test_meili_key
+          ADMIN_TOKEN: ci_test_admin_token
+          LLM_API_KEY: ''
+          SCHEDULER_ENABLED: 'false'
+        run: python -m pytest tests/ -q
+
+  # ── 前端构建 + 类型检查 ──
+  web-build:
+    name: Web build & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Build (includes TypeScript typecheck)
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run build
+
+  # ── 镜像构建：确保 Dockerfile 一直可用 ──
+  docker-build:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: api/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── 配置文件校验：rules.yaml 是筛选逻辑的唯一事实来源，坏了整个流水线都错 ──
+  validate-config:
+    name: Validate rules.yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check YAML syntax and scoring weights
+        run: |
+          pip install PyYAML
+          python - <<'PY'
+          import sys, yaml
+
+          with open('config/rules.yaml', encoding='utf-8') as fh:
+              rules = yaml.safe_load(fh)
+
+          errors = []
+
+          # 8 维权重必须恰好加总到 100，否则总分就不是 100 分制
+          weights = (rules.get('scoring') or {}).get('weights') or {}
+          total = sum(weights.values())
+          if total != 100:
+              errors.append(f'scoring.weights 合计为 {total}，必须为 100：{weights}')
+
+          # 阈值关系必须成立
+          scoring = rules.get('scoring') or {}
+          if scoring.get('threshold_watch', 0) >= scoring.get('threshold_active', 0):
+              errors.append('threshold_watch 必须小于 threshold_active')
+
+          # 惩罚项必须为负
+          for key, value in (rules.get('penalties') or {}).items():
+              if key.startswith('inactive_penalty_exempt'):
+                  continue
+              if isinstance(value, (int, float)) and value > 0:
+                  errors.append(f'penalties.{key} 应为负数，实际 {value}')
+
+          # 向量维度必须在 pgvector 索引上限内
+          dims = (rules.get('capability_generation') or {}).get('embedding_dims')
+          if dims and dims > 2000:
+              errors.append(f'embedding_dims={dims} 超过 pgvector ivfflat/hnsw 的 2000 维索引上限')
+
+          # GraphQL 批量实测 5 个就触发 RESOURCE_LIMITS_EXCEEDED
+          batch = (rules.get('collector') or {}).get('graphql_batch_size')
+          if batch and batch > 4:
+              errors.append(f'graphql_batch_size={batch} 过大，实测 5 个即触发资源超限')
+
+          if errors:
+              print('config/rules.yaml 校验失败：')
+              for e in errors:
+                  print(f'  - {e}')
+              sys.exit(1)
+          print(f'config/rules.yaml 校验通过（8 维权重合计 {total}）')
+          PY

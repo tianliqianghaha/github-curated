@@ -1,0 +1,201 @@
+## ═══════════════════════════════════════════════════════════
+## GitHub 精品项目严选 · 完整配置（对应需求文档第十六章）
+## 本文件是筛选/评分/匹配的唯一事实来源，修改后重启 API 即生效
+## ═══════════════════════════════════════════════════════════
+
+# ---------------- 第一层：绝对地板 ----------------
+floor:
+  min_stars: 1000
+  max_inactive_days: 365
+  exclude_forks: true
+  exclude_archived: true
+  exclude_empty: true
+
+# ---------------- 第二层：有用性硬门槛（资格制，四条 AND）----------------
+utility_gate:
+  require_osi_license: true
+  readme_min_length: 500
+  readme_require_usage: true
+  min_contributors: 2
+  require_commit_within_days: 365
+  whitelist_exempt: [min_contributors]
+
+# ---------------- 第三层：自动通道（行业标杆保送）----------------
+auto_qualify:
+  channels:
+    stars_min: 10000
+    forks_min: 3000
+    contributors_min: 80
+    depended_on_min: 1000
+    star_gain_7d_min: 1500
+    star_gain_30d_min: 4000
+  # 暴涨通道的额外要求（防刷星）
+  surge_extra_requirement:
+    min_contributors: 5
+    min_commits_30d: 15
+    logic: AND
+  # 前置合规校验：不通过则回退到积分制
+  compliance_check:
+    no_deprecated: true
+    readme_min_length: 500
+    readme_require_usage: true
+    require_commit_within_days: 365
+    require_osi_license: true
+  apply_penalty: false
+
+# ---------------- 第四层：积分评分（8维 100 分制）----------------
+scoring:
+  threshold_active: 82
+  threshold_watch: 60
+  weights:
+    stars_total: 12
+    recency: 20
+    growth_30d: 15
+    documentation: 18
+    collaboration: 12
+    versioning: 5
+    community: 5
+    depended_on: 13
+  recency_release_floor: 4
+
+penalties:
+  inactive_180_365d: -8
+  inactive_365_730d: -12
+  inactive_penalty_exempt_depended_on: 200
+  deprecated: -20
+  star_decline_90d: -8
+  surge_low_contributors: -8
+  no_release_ever: -5
+  issues_no_response_90d: -5
+
+# ---------------- 观察池 ----------------
+watch_pool:
+  re_eval_days: 30
+  max_consecutive_failures: 3
+  visible_in_output: false
+
+# ---------------- AI 识别（五路信号）----------------
+ai_detection:
+  enabled: true
+  confidence_threshold: 0.7
+  categories:
+    - llm
+    - generative
+    - agent
+    - rag
+    - training
+    - inference
+    - mlops
+    - cv
+    - nlp
+    - speech
+    - multimodal
+    - ml-framework
+    - ai-tool
+
+# ---------------- 能力画像生成 ----------------
+capability_generation:
+  enabled: true
+  # 模型选型（2026-08 实测百炼可用列表中的最新版本）：
+  #   qwen3.8-max   最新旗舰，带内部思考，token 消耗和延迟都更高 → 只用于对比分析
+  #   qwen3.7-plus  最新 plus 档，输出精简、JSON 稳定 → 高频路径（意图/理由/标注）
+  llm_model: qwen3.7-plus
+  # qwen3.7-text-embedding 是当前唯一在售的向量模型（text-embedding-v4 已下架）
+  embedding_model: qwen3.7-text-embedding
+  # 该模型支持 2560/2048/1536/1024/768。选 1536 的原因：
+  #   ① 与需求文档 VECTOR(1536) 表结构一致，无需迁移
+  #   ② pgvector 的 ivfflat/hnsw 索引上限 2000 维，2560 维无法建索引只能顺序扫描
+  embedding_dims: 1536
+  embedding_batch_size: 10             # 百炼 embedding 单次上限 10 条
+  batch_schedule: weekly
+  readme_max_chars: 3000
+  manual_review_top_n: 200
+  # LLM 标注并发度。串行跑 2 万个项目要 28 小时，并发 4 降到 ~7 小时；
+  # 再调高会碰百炼的模型级 QPS 限制开始成批 429
+  llm_concurrency: 4
+  # 每次批量标注任务的上限，防止单次任务跑太久占着调度器
+  batch_limit: 400
+
+# ---------------- 匹配引擎 ----------------
+matching:
+  enabled: true
+  intent_llm_model: qwen3.7-plus        # 每次查询都调，要快要稳
+  reason_llm_model: qwen3.7-plus        # 每次返回 Top5 各调一次
+  compare_llm_model: qwen3.8-max        # 用户主动触发，用最强的
+  cache_ttl_hours: 24
+  max_candidates_after_filter: 5000
+  max_after_vector: 50
+  max_after_scoring: 10
+  max_final_results: 5
+  diversity_limit_per_use_case: 3
+  session_ttl_hours: 2
+
+# ---------------- 仓库类型 ----------------
+repo_kind:
+  types: [software, list, tutorial, docs, config, dataset]
+  default_when_unclear: software
+
+# ---------------- 管理 ----------------
+whitelist:
+  enabled: true
+blacklist:
+  enabled: true
+
+# ---------------- 调度（UTC）----------------
+#
+# 设计目标：把 2 万个项目慢慢灌进库，同时支持持续的动态纳入/汰除，
+# 且任何时刻都不把 GitHub 配额打满（REST 5000/时、GraphQL 5000点/时、Search 30次/分）。
+#
+# 配额账（每个项目：3 次 REST + 约 2.3 个 GraphQL 点）：
+#   backfill 每 10 分钟×60 个 = 360 个/小时 → 1080 REST/小时（21% 预算）
+#                                            → 约 830 GraphQL 点/小时（17%）
+#   ⇒ 8640 个/天，2 万个约 2.5 天灌完，剩下 8 成配额给日常同步和用户请求
+schedule:
+  # 建池主力：高频小批量从待采集队列拉取，断点可继续
+  backfill: "*/10 * * * *"
+  # 每日增量：刷最久未同步的存量项目 + 快照 + 重评 + 状态流转（动态汰除）
+  daily_sync: "0 2 * * *"
+  # 能力画像增量：只给新增/内容变更的项目补标注（指纹未变就跳过，降本）
+  capability_batch: "0 3 * * *"
+  # 每周发现新候选（动态纳入）：递归分段枚举，新项目进队列等 backfill 处理
+  weekly_discovery: "0 4 * * 0"
+  # 每周全量：依赖数更新 + 全量重评 + 索引重建 + 静态导出
+  weekly_full: "0 5 * * 0"
+  # 每月：全量重分类 + 能力标签全量重标注（漂移校正）+ 观察池重评
+  monthly_reeval: "0 6 1 * *"
+  # 实时风险扇描（动态汰除）：归档/废弃/Star暑跌 → 立即重评降级
+  detect_risks: "30 * * * *"
+
+# ---------------- 采集 ----------------
+collector:
+  # 候选发现：按 stars 分段搜索，规避 GitHub Search API 1000 条结果上限
+  discovery_min_stars: 1000
+  # 单次 GraphQL 查询的仓库数。实测：3 个安全；5 个就触发 RESOURCE_LIMITS_EXCEEDED
+  # （GitHub 仍返回 HTTP 200 但嵌套字段全为 null）；12 个直接 504。
+  # 采集器遇资源超限会自动对半拆分重试，所以这里可以取略激进的值。
+  graphql_batch_size: 3
+  rest_per_page: 100
+  request_timeout_sec: 30
+  max_retries: 4
+  retry_backoff_sec: 2
+  # 速率保护：剩余配额低于此值时暂停
+  rate_limit_reserve: 100
+  # Search API 是 30 次/分钟的独立配额，每次搜索后主动等待（压到 ~27 次/分）
+  search_interval_sec: 2.2
+  # backfill 每轮处理多少个待采集项目。调大会更快建池但占用更多配额，
+  # 计算方式：batch × 6轮/小时 × 3 REST 应明显小于 5000
+  backfill_batch: 60
+  # 每日增量刷新多少个存量项目。按 last_synced_at 升序取，
+  # 3000/天 对应 2 万池子约 7 天轮完一轮；紧急降级由每小时的风险扇描兑底
+  daily_refresh_limit: 3000
+
+# ---------------- 监控告警阈值（第十三章）----------------
+monitoring:
+  active_pool_min: 8000
+  active_pool_max: 12000
+  daily_removed_max: 50
+  match_avg_score_min: 60
+  zero_result_rate_max: 0.10
+  reason_fail_rate_max: 0.05
+  api_p99_ms: 500
+  match_p99_ms: 3000

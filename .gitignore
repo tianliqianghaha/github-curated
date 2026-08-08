@@ -1,0 +1,42 @@
+# ── 凭据（绝对不能进仓库）──
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ── Python ──
+api/.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── Node / Next.js ──
+web/node_modules/
+web/.next/
+web/out/
+web/.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# ── 运行时产物 ──
+exports/
+backups/
+*.log
+logs/
+
+# ── 编辑器 / 系统 ──
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 内部设计文档，不公开
+docs/requirements*

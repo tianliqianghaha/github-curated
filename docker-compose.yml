@@ -1,0 +1,145 @@
+name: ghcurated
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ghc-postgres
+    restart: unless-stopped
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gh_curated}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      TZ: Asia/Shanghai
+    # 需求文档 postgresql.conf 调优参数（第四章）
+    # 注意：文档按 16GB 内存给的 shared_buffers=4GB / effective_cache_size=12GB，
+    # 本机实际 8GB，按比例下调为 1.5GB / 5GB，其余参数保持文档值。
+    command: >
+      postgres
+        -c shared_buffers=1536MB
+        -c effective_cache_size=5GB
+        -c work_mem=32MB
+        -c maintenance_work_mem=512MB
+        -c max_connections=100
+        -c idle_in_transaction_session_timeout=30s
+        -c wal_buffers=64MB
+        -c checkpoint_completion_target=0.9
+        -c random_page_cost=1.1
+        -c ivfflat.probes=10
+        -c default_statistics_target=200
+        -c jit=off
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-gh_curated}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { memory: 3G }
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.10
+    container_name: ghc-meilisearch
+    restart: unless-stopped
+    volumes:
+      - meilidata:/meili_data
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?MEILI_MASTER_KEY is required}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "127.0.0.1:7700:7700"
+    healthcheck:
+      test: ["CMD", "meilisearch", "--help"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+  redis:
+    image: redis:7-alpine
+    container_name: ghc-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+        --maxmemory 512mb
+        --maxmemory-policy allkeys-lru
+        --appendonly yes
+        --appendfsync everysec
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: ghc-api
+    restart: unless-stopped
+    depends_on:
+      postgres:   { condition: service_healthy }
+      meilisearch: { condition: service_started }
+      redis:      { condition: service_healthy }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gh_curated}
+      MEILISEARCH_URL: http://meilisearch:7700
+      REDIS_URL: redis://redis:6379/0
+      RULES_PATH: /app/config/rules.yaml
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config:/app/config:ro
+      - ./exports:/app/exports
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=5).status==200 else 1)\""]
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 1536M, cpus: "2" }
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-/api}
+    container_name: ghc-web
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_started }
+    environment:
+      # 服务端渲染时容器内直连 api，浏览器侧走 /api 反代
+      API_INTERNAL_BASE: http://api:8000
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-/api}
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+    ports:
+      - "0.0.0.0:${WEB_PORT:-3000}:3000"
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+volumes:
+  pgdata:
+  meilidata:
+  redisdata:

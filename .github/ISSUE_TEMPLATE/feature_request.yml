@@ -1,0 +1,31 @@
+name: ✨ 功能建议 / Feature request
+description: 提出新功能或改进 / Suggest a new capability or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题 / What problem does this solve
+      description: 请描述实际场景，而不是直接描述方案 —— 我们更想理解需求本身
+      placeholder: |
+        我在为团队选型时，需要按「团队规模 + 运维能力」过滤，但现在只能按 setup_complexity 单维筛。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你设想的方案 / Proposed solution
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的其他做法 / Alternatives considered
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 与项目定位是否契合 / Alignment
+      description: 本项目定位是「需求匹配引擎」而非「GitHub 热度排行榜」
+      options:
+        - label: 我确认这个建议服务于「帮用户更快找到对的项目」，而非单纯增加数据维度

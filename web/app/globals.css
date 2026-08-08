@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+
+body {
+  @apply bg-ink text-slate-200 antialiased;
+}
+
+/* 统一的卡片/输入/按钮样式，避免每个页面重复一长串 class */
+@layer components {
+  .card {
+    @apply rounded-xl border border-ink-line bg-ink-soft p-5;
+  }
+  .card-hover {
+    @apply transition-colors hover:border-accent/50;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2
+           text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent/85;
+  }
+  .btn-ghost {
+    @apply btn border border-ink-line bg-transparent text-slate-300 hover:border-accent/50 hover:text-white;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-md border border-ink-line bg-ink px-2 py-0.5
+           font-mono text-[11px] text-slate-400;
+  }
+  .chip-accent {
+    @apply inline-flex items-center rounded-md bg-accent-soft px-2 py-0.5
+           font-mono text-[11px] text-accent;
+  }
+  .input {
+    @apply w-full rounded-lg border border-ink-line bg-ink px-3 py-2 text-sm text-slate-200
+           placeholder:text-slate-600 focus:border-accent focus:outline-none;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500;
+  }
+  .link {
+    @apply text-accent hover:underline;
+  }
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #0d1117; }
+::-webkit-scrollbar-thumb { background: #30363d; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #484f58; }

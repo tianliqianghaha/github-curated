@@ -1,0 +1,35 @@
+# 统一行尾。开发过程中多次因编辑器写入 CRLF 导致 .env 解析失败、
+# pydantic-settings 把 "true\r" 当非法布尔值 —— 交给 Git 强制归一化，不再靠人工 sed。
+* text=auto eol=lf
+
+# 明确指定文本文件，避免被误判为二进制
+*.py      text eol=lf
+*.ts      text eol=lf
+*.tsx     text eol=lf
+*.js      text eol=lf
+*.mjs     text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.sql     text eol=lf
+*.sh      text eol=lf eof=lf
+*.md      text eol=lf
+*.css     text eol=lf
+*.txt     text eol=lf
+Dockerfile text eol=lf
+.env.example text eol=lf
+
+# 二进制资源不做转换
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.ico     binary
+*.woff    binary
+*.woff2   binary
+*.gz      binary
+
+# GitHub 语言统计：不把依赖和构建产物算进项目语言比例
+api/.venv/**      linguist-vendored
+web/node_modules/** linguist-vendored
+db/migrations/*.sql linguist-detectable

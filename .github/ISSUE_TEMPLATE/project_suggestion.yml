@@ -1,0 +1,51 @@
+name: 📦 推荐收录项目 / Suggest a project
+description: 某个好项目被漏掉或被误判淘汰 / A good project is missing or wrongly rejected
+labels: [project-suggestion]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先看一下[筛选方法论](../../blob/main/README.md#核心设计说明)。
+        本项目的筛选是**规则驱动、完全公开**的，很多"漏掉"其实是规则的有意结果。
+
+  - type: input
+    id: repo
+    attributes:
+      label: 仓库 / Repository
+      placeholder: owner/repo
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 情况类型 / Type
+      options:
+        - 完全没被收录（可能是发现阶段没枚举到）
+        - 被淘汰了，但我认为判断有误
+        - 已收录，但能力标签/摘要不准确
+        - 已收录，但评分明显偏低
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 理由 / Why
+      description: |
+        请针对具体的筛选规则说明。例如：
+        - 「它的 License 是 MIT，但接口返回 NOASSERTION，属于 GitHub 许可识别失败」
+        - 「它 README 用的是 `## 🚀 Get Started`，可能没被使用说明检测命中」
+    validations:
+      required: true
+
+  - type: textarea
+    id: check
+    attributes:
+      label: 当前状态查询结果 / Current status
+      description: 如果服务在本地跑着，可以贴上查询结果帮助定位
+      placeholder: |
+        curl "localhost:8000/v1/projects/owner/repo"
+        或
+        SELECT status, reject_reason, total_score FROM projects WHERE full_name='owner/repo';
+      render: shell

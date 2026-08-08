@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 筛选方法论
+    url: https://github.com/tianliqianghaha/github-curated/blob/main/README.md
+    about: 提 issue 前建议先了解五层漏斗、8 维评分和惩罚机制的设计依据
+  - name: 🔒 安全问题
+    url: https://github.com/tianliqianghaha/github-curated/security/policy
+    about: 涉及凭据泄露、注入等安全问题请勿公开提 issue，按安全策略私下报告

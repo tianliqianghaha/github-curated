@@ -1,0 +1,65 @@
+name: 🐛 Bug 报告 / Bug report
+description: 功能不符合预期 / Something is not working as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象 / What happened
+      description: 实际发生了什么，以及你期望发生什么
+      placeholder: |
+        执行 xxx 后返回 500，期望返回匹配结果。
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. curl -X POST localhost:8000/v1/match -d '{"query":"..."}'
+        2. 观察响应
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及模块 / Affected area
+      options:
+        - 采集 collector (GitHub API)
+        - 筛选漏斗 / 评分 funnel & scoring
+        - 能力画像 capability profiling
+        - AI 匹配 matching
+        - API 接口
+        - 前端 web
+        - 定时任务 scheduler
+        - 部署 deployment
+        - 其他 / other
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志 / Relevant logs
+      description: |
+        `docker compose logs api --tail 100`
+        ⚠️ 请先删除日志中的 token、API Key 等敏感信息
+      render: shell
+
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境 / Environment
+      placeholder: "Ubuntu 24.04 / Docker 29.1 / 8GB RAM"
+
+  - type: checkboxes
+    id: degraded
+    attributes:
+      label: 配置状态 / Configuration
+      description: 很多问题只在某种配置下出现，这能帮我们快速定位
+      options:
+        - label: 已配置 GITHUB_TOKEN
+        - label: 已配置 LLM_API_KEY（未配置时系统运行在降级模式）
+        - label: 我已确认这不是「降级模式下精度较低」这类已知限制
