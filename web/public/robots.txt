@@ -1,0 +1,8 @@
+# 精选项目目录希望被搜索引擎收录（详情页做了服务端渲染，就是为了这个）
+User-agent: *
+Allow: /
+
+# 这些路径是交互入口，内容由用户输入决定，收录没有意义
+Disallow: /api/
+Disallow: /compare?
+Disallow: /match?
