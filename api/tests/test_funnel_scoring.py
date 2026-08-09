@@ -13,6 +13,7 @@ from app.pipeline.funnel import (
     transition_status,
 )
 from app.pipeline.scoring import (
+    _curve,
     check_auto_channel,
     check_compliance,
     compute_penalties,
@@ -357,3 +358,43 @@ def test_active_resets_fail_count(benchmark_project: dict[str, Any], now: dateti
     decision = run_funnel(benchmark_project, now=now)
     status, count, _ = transition_status("watch", 2, decision)
     assert status == "active" and count == 0
+
+
+# ═══════════════════════════════════════════════════
+# _curve：分段线性插值（全部评分曲线的公共原语）
+# ═══════════════════════════════════════════════════
+POINTS = [(0, 0.0), (10, 5.0), (30, 9.0)]
+
+
+def test_curve_clamps_below_first_point() -> None:
+    assert _curve(-100, POINTS) == 0.0
+    assert _curve(0, POINTS) == 0.0
+
+
+def test_curve_clamps_above_last_point() -> None:
+    assert _curve(999, POINTS) == 9.0
+    assert _curve(30, POINTS) == 9.0
+
+
+def test_curve_linear_interpolation() -> None:
+    # 第一段中点：0 -> 2.5；第二段中点：5 -> 7
+    assert _curve(5, POINTS) == pytest.approx(2.5)
+    assert _curve(20, POINTS) == pytest.approx(7.0)
+
+
+def test_curve_exact_knot_values() -> None:
+    for x, y in POINTS:
+        assert _curve(x, POINTS) == pytest.approx(y)
+
+
+def test_curve_empty_points_returns_zero() -> None:
+    assert _curve(100, []) == 0.0
+
+
+def test_curve_handles_zero_width_segment() -> None:
+    # 中间出现零宽段 [(5,2.0),(5,9.0)]。由于 value <= x1 的捕获语义，
+    # value=5 会先落在前一区间 (0,1.0)→(5,2.0) 的端点，零宽段本身不可达
+    # —— 防御分支保证不除零即可；其后区间 (5,9.0)→(10,10.0) 插值不受影响。
+    points = [(0, 1.0), (5, 2.0), (5, 9.0), (10, 10.0)]
+    assert _curve(5, points) == pytest.approx(2.0)
+    assert _curve(7.5, points) == pytest.approx(9.5)

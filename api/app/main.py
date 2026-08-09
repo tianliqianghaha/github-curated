@@ -97,6 +97,9 @@ async def add_timing_header(request: Request, call_next: Any) -> Any:
     response = await call_next(request)
     elapsed_ms = (time.monotonic() - started) * 1000
     response.headers["X-Response-Time-Ms"] = f"{elapsed_ms:.1f}"
+    # API 版本化：客户端和第三方集成按此头判断响应结构是否兼容，
+    # 后续引入 breaking change 时新端点统一走 v2 并在这里带出版本号
+    response.headers["X-API-Version"] = app.version
 
     monitoring = get_rules().section("monitoring")
     threshold = float(

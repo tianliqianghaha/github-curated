@@ -54,7 +54,9 @@ services:
     ports:
       - "127.0.0.1:7700:7700"
     healthcheck:
-      test: ["CMD", "meilisearch", "--help"]
+      # 旧写法 `meilisearch --help` 只证明二进制存在，进程起没起、端口通不通
+      # 全不检查 —— 服务真挂了 compose 也不会重启。改为 HTTP /health 探活
+      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
       interval: 15s
       timeout: 5s
       retries: 5

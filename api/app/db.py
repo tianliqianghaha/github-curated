@@ -40,12 +40,13 @@ async def get_pool() -> asyncpg.Pool:
         settings = get_settings()
         _pool = await asyncpg.create_pool(
             settings.asyncpg_dsn,
-            min_size=2,
-            max_size=16,
-            command_timeout=60,
+            min_size=settings.db_pool_min_size,
+            max_size=settings.db_pool_max_size,
+            max_queries=settings.db_pool_max_queries,
+            command_timeout=settings.db_pool_command_timeout,
             init=_init_connection,
         )
-        log.info("postgres pool ready")
+        log.info("postgres pool ready (min=%s max=%s)", settings.db_pool_min_size, settings.db_pool_max_size)
     return _pool
 
 

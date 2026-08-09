@@ -150,6 +150,18 @@ async def dashboard() -> dict[str, Any]:
 # ═══════════════════════════════════════════════════
 # 观察池 / 项目管理
 # ═══════════════════════════════════════════════════
+# order_by 会拼进 SQL 的 ORDER BY。请求层有 Literal 校验，但 SQL 拼接的安全
+# 不能只依赖框架行为 —— 任何绕过路由层的内部分支都会直接命中 f-string，
+# 这里做一层应用侧显式白名单（纵深防御），非法值一律 400。
+ALLOWED_ADMIN_ORDER_BY = frozenset({"total_score", "stars", "last_evaluated_at"})
+
+
+def checked_order_by(order_by: str) -> str:
+    if order_by not in ALLOWED_ADMIN_ORDER_BY:
+        raise ValueError(f"invalid order_by: {order_by!r}")
+    return order_by
+
+
 @router.get("/projects", dependencies=ADMIN)
 async def admin_projects(
     status: str = Query("watch", description="active/watch/removed/rejected/pending"),
@@ -157,6 +169,11 @@ async def admin_projects(
     per_page: int = Query(50, ge=1, le=200),
     order_by: Literal["total_score", "stars", "last_evaluated_at"] = "total_score",
 ) -> dict[str, Any]:
+    try:
+        checked_order_by(order_by)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     total = await db.fetchval("SELECT count(*) FROM projects WHERE status = $1", status)
     rows = await db.fetch(
         f"""

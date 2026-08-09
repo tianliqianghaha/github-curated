@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     rules_path: str = "config/rules.yaml"
 
+    # 连接池（asyncpg）：高峰期连接不足会在池外排队，长任务（采集/评分）
+    # 占用连接久，max_queries 到期自动回收连接避免畸形连接越积越多
+    db_pool_min_size: int = 2
+    db_pool_max_size: int = 16
+    db_pool_max_queries: int = 50000
+    db_pool_command_timeout: float = 60.0
+
     # GitHub
     github_token: str = ""
     github_tokens: str = ""

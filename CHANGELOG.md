@@ -30,7 +30,27 @@
 - REST API、静态导出（JSON/CSV/Markdown）、RSS、Newsletter、MCP Server
 - 管理后台：观察池、黑白名单、能力标签人工校准、审计日志、查询日志分析
 - 7 个定时任务：高频 backfill 建池 + 每日增量 + 每周发现/全量 + 每月重评 + 每小时风险扫描
-- 240 个自动化测试（176 单测 + 54 集成 + 10 发现算法）
+- 255 个自动化测试（201 单测含 10 个发现算法 + 54 集成）
+
+### 代码评审加固
+
+**安全**
+- `/admin/projects` 的 ORDER BY 增加应用侧显式白名单校验（纵深防御，不依赖框架的 `Literal` 运行时校验）
+- 新增 admin 白名单单测：合法值放行 / 注入样例（子查询、分号拼接等）一律 400
+
+**稳定性与可观测性**
+- PostgreSQL 连接池参数配置化：`DB_POOL_MIN_SIZE` / `DB_POOL_MAX_SIZE` / `DB_POOL_MAX_QUERIES` / `DB_POOL_COMMAND_TIMEOUT` 环境变量（默认值保持原硬编码值，兼容现有部署）
+- 所有 API 响应增加 `X-API-Version` 头（为 v2 演进提供版本信号）
+- docker-compose 的 Meilisearch 健康检查由二进制 `--help` 改为 HTTP `GET /health` 探活，容器未就绪不再误报健康
+
+**前端体验**
+- 新增根 Error Boundary（`error.tsx`）：任意页面渲染异常不再白屏，提供重试/回首页
+- 新增 404 页（`not-found.tsx`）：与品牌风格一致的深色主题错误页
+- 新增 `/explore`、`/ai`、`/lists` 路由级加载骨架屏（`loading.tsx` + 统一 `PageLoading` 组件）
+
+**测试**
+- 为评分引擎公共原语 `_curve()`（分段线性插值）补充 6 个边界单测：下界/上界 clamp、线性插值、拐点精确命中、空输入、零宽段防御
+- 单测数量由 176 增至 201
 
 ### 已知限制
 
